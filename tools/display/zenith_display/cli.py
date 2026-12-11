@@ -12,6 +12,7 @@
     zenith-display forget           drop it and relearn on the next desktop
     zenith-display setup            one-time privileged bootstrap (module,
                                     package, permissions) — run at install
+    zenith-display place-window     move a matching app window onto the VDD
     zenith-display doctor           human diagnosis, and an offer to fix it
     zenith-display fix              apply every fix without asking first
 
@@ -35,6 +36,7 @@ from . import detect as detect_mod
 from .layouts import get_backend, gnome, kscreen, wlr, xrandr
 from .modes import client_mode
 from .runner import Runner
+from .windows import fit_window, get_window_manager, wait_for_window
 
 log = logging.getLogger("zenith-display")
 
@@ -139,6 +141,72 @@ def _degrade(args, code: int, message: str) -> int:
         log.error("%s", message)
         return code
     log.warning("%s — continuing with the normal desktop (degraded)", message)
+    return EXIT_OK
+
+
+def _vdd_output(args, backend, env):
+    """The output a window should be placed on.
+
+    Explicit name first, then the virtual display this session recorded in its
+    snapshot, then any lit connector that announces itself as a VDD.  The
+    snapshot is the reliable one mid-session: it is written while the display
+    is ours, whereas the connector scan can also see a leaked display from a
+    session that died.
+    """
+    outputs = backend.outputs()
+    if args.output:
+        return next((o for o in outputs if o.name == args.output), None)
+
+    doc = snapshot.load()
+    if doc and doc.get("vdd_output"):
+        hit = next((o for o in outputs if o.name == doc["vdd_output"]), None)
+        if hit is not None:
+            return hit
+
+    known = snapshot.tracked_vdds() | {c.name for c in env.vdd_connectors}
+    lit = [o for o in outputs if o.enabled and o.name in known]
+    return lit[0] if lit else None
+
+
+def cmd_place_window(args) -> int:
+    """Move an app's window onto the virtual display.
+
+    Run as a detached command next to the app's launcher, it closes the gap
+    between "a display exists" and "the app is actually on it": Big Picture
+    maps its window seconds later, on the monitor Steam last used.  Waiting for
+    the window by title is what makes that reliable -- the ordinary Steam
+    client window is already open and must not be mistaken for it.
+    """
+    runner = Runner(dry_run=args.dry_run)
+    env = detect_mod.detect(runner=runner)
+    backend = get_backend(env, runner)
+    if backend is None:
+        return _degrade(args, EXIT_NO_BACKEND,
+                        f"no layout backend for session={env.session_type} "
+                        f"desktop={env.desktop or '-'}")
+
+    wm = get_window_manager(env, runner)
+    if wm is None:
+        return _degrade(args, EXIT_NO_BACKEND,
+                        f"no window placement tool for session={env.session_type} "
+                        f"desktop={env.desktop or '-'} "
+                        "(install kdotool on KWin, wmctrl on X11)")
+
+    target = _vdd_output(args, backend, env)
+    if target is None:
+        return _degrade(args, EXIT_NO_PROVIDER,
+                        "no virtual display is active to place the window on")
+    rect = target.rect
+    log.info("placing %r on %s (%d,%d %dx%d)", args.title, target.name,
+             rect.x, rect.y, rect.w, rect.h)
+
+    window = wait_for_window(wm, args.title, timeout=args.timeout)
+    if window is None:
+        return _degrade(args, EXIT_APPLY_FAILED,
+                        f"no window matching {args.title!r} appeared within "
+                        f"{args.timeout:.0f}s")
+    fit_window(wm, window, rect.x, rect.y, rect.w, rect.h)
+    log.info("window %s fitted to %s", window.id, target.name)
     return EXIT_OK
 
 
@@ -657,6 +725,13 @@ def main(argv=None) -> int:
     for name in ("probe", "plan", "headless", "dual", "restore", "remember", "forget",
                  "setup", "doctor", "fix"):
         sub.add_parser(name)
+    place = sub.add_parser("place-window")
+    place.add_argument("--title", required=True, metavar="REGEX",
+                       help="regular expression matching the window title")
+    place.add_argument("--output", metavar="NAME",
+                       help="output to place it on (default: this session's virtual display)")
+    place.add_argument("--timeout", type=float, default=30.0,
+                       help="seconds to wait for the window to appear (default: 30)")
     args = parser.parse_args(argv)
 
     logging.basicConfig(
@@ -673,6 +748,7 @@ def main(argv=None) -> int:
         "restore": cmd_restore,
         "remember": cmd_remember,
         "forget": cmd_forget,
+        "place-window": cmd_place_window,
         "setup": cmd_setup,
         "doctor": cmd_doctor,
         "fix": cmd_fix,

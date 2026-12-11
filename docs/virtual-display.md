@@ -65,6 +65,25 @@ the stream ends.
   universal EVDI fallback, and `zenith-display doctor` to see what the
   machine supports.
 
+### Putting an app's window on the virtual display
+
+In **Extend** the VDD is one monitor among several, so an app that opens its
+window on the compositor's idea of the primary output can render on a screen
+the client cannot see: the stream shows an empty desktop while the app is
+audible. `place-window` waits for a window whose title matches a regular
+expression and moves it onto the session's virtual display:
+
+```sh
+zenith-display place-window --title 'Steam Big Picture Mode'
+```
+
+It runs as a detached command beside the app launcher (the window does not
+exist yet when prep commands run). The Linux **Steam Big Picture** app does
+this automatically. `--output DP-1` targets a specific output and
+`--timeout 60` waits longer than the default 30 s. Placement works on KWin
+(`kdotool`) and X11 (`wmctrl`); elsewhere it logs a warning and leaves the
+window alone, because a missing placement tool must never fail a stream.
+
 > **Migrating from the old scripts:** remove any hand-installed copies —
 > `sudo rm -f /usr/local/bin/zenith-display /usr/local/bin/zenith-display-kde
 > /usr/local/bin/zenith-display-auto` — they shadow the packaged autopilot on

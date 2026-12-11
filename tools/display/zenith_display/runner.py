@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import logging
+import os
 import shutil
 import subprocess
 from dataclasses import dataclass
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 log = logging.getLogger("zenith-display")
 
@@ -38,18 +39,23 @@ class Runner:
         self.trace: List[List[str]] = []
 
     def run(self, argv: List[str], timeout: float = 15.0, check: bool = False,
-            mutating: bool = True) -> Result:
+            mutating: bool = True, env: Optional[Dict[str, str]] = None) -> Result:
         self.trace.append(list(argv))
         if self.dry_run and mutating:
             log.info("DRY-RUN: %s", " ".join(argv))
             return Result(argv=argv, returncode=0)
         log.debug("exec: %s", " ".join(argv))
+        # `env` is an overlay, not a replacement: a tool that needs one extra
+        # variable (kdotool wants KDE_SESSION_VERSION) must still inherit the
+        # session's WAYLAND_DISPLAY, DBUS address, PATH and everything else.
+        child_env = None if env is None else {**os.environ, **env}
         try:
             proc = subprocess.run(
                 argv,
                 capture_output=True,
                 text=True,
                 timeout=timeout,
+                env=child_env,
             )
         except FileNotFoundError:
             return Result(argv=argv, returncode=127, stderr=f"{argv[0]}: not found")
@@ -62,9 +68,10 @@ class Runner:
             log.debug("rc=%d stderr=%s", res.returncode, res.stderr.strip())
         return res
 
-    def query(self, argv: List[str], timeout: float = 15.0, check: bool = False) -> Result:
+    def query(self, argv: List[str], timeout: float = 15.0, check: bool = False,
+              env: Optional[Dict[str, str]] = None) -> Result:
         """A read-only command: runs even in dry-run mode."""
-        return self.run(argv, timeout=timeout, check=check, mutating=False)
+        return self.run(argv, timeout=timeout, check=check, mutating=False, env=env)
 
 
 def which(tool: str) -> Optional[str]:

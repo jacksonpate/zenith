@@ -80,6 +80,10 @@ _TOOLS = (
     "hyprctl",
     "gdbus",
     "modprobe",
+    # Window placement (see windows.py): KWin on Wayland speaks kdotool, X11
+    # speaks wmctrl.  Both are optional -- no VDD is still a working stream.
+    "kdotool",
+    "wmctrl",
 )
 
 
