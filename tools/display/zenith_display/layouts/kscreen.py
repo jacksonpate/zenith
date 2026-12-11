@@ -26,6 +26,23 @@ class KScreenBackend(LayoutBackend):
             raise RuntimeError(f"kscreen-doctor -j failed: {res.stderr.strip()}")
         return json.loads(res.stdout)
 
+    def attach_new_outputs(self) -> None:
+        """Nudge KWin into re-enumerating outputs now.
+
+        A borrowed connector is a kernel hotplug, and KWin notices it on its
+        own -- eventually.  Measured on Plasma 6.8 / NVIDIA it took ~11 s,
+        which is longer than the wait that follows, so a perfectly good VDD
+        was declared missing and destroyed moments before KWin added it.
+        ``reconfigure`` is the D-Bus nudge that makes the adoption immediate
+        (<0.1 s measured).  Failure is not fatal: KWin will still get there on
+        its own, just slower.
+        """
+        res = self.runner.run(
+            ["gdbus", "call", "--session", "--dest", "org.kde.KWin",
+             "--object-path", "/KWin", "--method", "org.kde.KWin.reconfigure"])
+        if not res.ok:
+            log.debug("KWin reconfigure nudge failed: %s", res.stderr.strip())
+
     def _apply_args(self, args: List[str]) -> None:
         """Run kscreen-doctor, and actually find out whether it worked.
 
