@@ -185,3 +185,17 @@ def test_restore_replays_snapshot(fixture_text):
     joined = " ".join(backend.runner.trace[-1])
     assert "output.HDMI-A-1.enable" in joined
     assert "output.eDP-1.disable" in joined
+
+
+def test_attach_new_outputs_pokes_kwin(fixture_text):
+    """A borrowed connector is a kernel hotplug KWin adopted in ~11 s here.
+
+    That is longer than the wait that follows, so without the nudge the VDD is
+    destroyed just before it would have appeared.
+    """
+    backend = _backend(fixture_text)
+    backend.attach_new_outputs()
+    assert backend.runner.trace[-1] == [
+        "gdbus", "call", "--session", "--dest", "org.kde.KWin",
+        "--object-path", "/KWin", "--method", "org.kde.KWin.reconfigure",
+    ]

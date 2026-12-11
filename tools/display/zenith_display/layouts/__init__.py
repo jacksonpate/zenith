@@ -212,7 +212,7 @@ class LayoutBackend:
         this is nothing.  X11 does not — see `XrandrBackend.attach_new_outputs`.
         """
 
-    def wait_for_output(self, name_hint: str, timeout: float = 8.0) -> Optional[str]:
+    def wait_for_output(self, name_hint: str, timeout: float = 15.0) -> Optional[str]:
         """Poll until an output matching `name_hint` shows up.
 
         `name_hint` may be an exact name or a prefix (providers that cannot

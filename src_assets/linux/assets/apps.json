@@ -28,7 +28,8 @@
     {
       "name": "Steam Big Picture",
       "detached": [
-        "setsid steam steam://open/bigpicture"
+        "setsid steam steam://open/bigpicture",
+        "zenith-display place-window --title \"Steam Big Picture Mode\""
       ],
       "prep-cmd": [
         {

@@ -14,9 +14,11 @@ class FakeRunner(Runner):
     def __init__(self, responses=None):
         super().__init__(dry_run=False)
         self.responses = responses or {}
+        self.envs = []
 
-    def run(self, argv, timeout=15.0, check=False, mutating=True):
+    def run(self, argv, timeout=15.0, check=False, mutating=True, env=None):
         self.trace.append(list(argv))
+        self.envs.append(env)
         key = argv[0]
         canned = self.responses.get(tuple(argv), self.responses.get(key))
         if canned is None:
